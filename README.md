@@ -115,7 +115,7 @@ Build `dist/connectivity.js`:
 npx esbuild src/index.jsx --bundle --minify --format=iife --global-name=TVBConnectivity --define:process.env.NODE_ENV='"production"' --outfile=dist/connectivity.js
 ```
 
-Export the default connectivity data from `tvb-widgets` into `data/connectivity.json` and `data/connectivity.data.js` (requires `tvb-widgets`):
+Export the default connectivity data from `tvb-widgets` into `data/connectivity.json` and `data/connectivity.data.js`. Run it from the repo root. It needs `tvb-widgets` installed:
 
 ```sh
 python scripts/export_data.py
