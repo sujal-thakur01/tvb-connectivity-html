@@ -121,6 +121,10 @@ Export the default connectivity data from `tvb-widgets` into `data/connectivity.
 python scripts/export_data.py
 ```
 
+## Notes on trajecturtle
+
+Short notes on how trajecturtle builds and exports, and how its models compare with TVB: [TRAJECTURTLE_NOTES.md](TRAJECTURTLE_NOTES.md)
+
 ## Credits and licence
 
 The chord diagram component in `src/connectivity.tsx` comes from [tvb-widgets](https://github.com/the-virtual-brain/tvb-widgets), (c) 2022 to 2026 TVB Widgets Team. Only the two import lines were changed.
