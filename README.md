@@ -24,7 +24,7 @@ Switch to Tract Lengths mode and drag the Min and Max sliders to filter edges by
 
 ## Live demo
 
-<PAGES_LINK>
+[Open the live demo](https://sujal-thakur01.github.io/tvb-connectivity-html/)
 
 ## Quick start
 
