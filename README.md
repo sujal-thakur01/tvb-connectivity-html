@@ -55,7 +55,7 @@ The component reads 3 fields:
 | `weights` | `n x n` | Matrix of connection weights |
 | `tract_lengths` | `n x n` | Matrix of tract lengths |
 
-In both matrices, row `i` is outgoing to column `j`, and zero means no edge. The default dataset has 76 regions.
+Zero means no edge. The chord diagram draws a nonzero cell at row i, column j as a line from region i to region j. TVB's simulator describes the same cell as the connection from j to i, so the arrow direction is still an open question.
 
 Here is a small example with 3 regions:
 
@@ -83,7 +83,7 @@ The minified bundle `dist/connectivity.js` is 171 kB. The whole page loads 263 k
 
 ## Checked against the notebook
 
-I compared the HTML page side by side with the `tvb-widgets` notebook. Both show the same 76 regions, the same lines for `lA1` (12 outgoing and 14 incoming), and the same edges dropped when moving the tract length sliders. Clicking Clear resets both the selected region and the slider filter.
+I compared the HTML page side by side with the `tvb-widgets` notebook. Both show the same 76 regions, the same lines for `lA1` (12 outgoing and 14 incoming), and the same edges dropped when moving the tract length sliders. Clicking Clear removes the selected region in both.
 
 ## Project layout
 
