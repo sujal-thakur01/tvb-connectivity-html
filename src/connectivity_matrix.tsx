@@ -1,0 +1,405 @@
+// @ts-nocheck
+import * as React from "react";
+
+const MIN_SIZE     = 800;
+const GUTTER       = 70;
+const GRID_SPACE   = 684;
+const LEGEND_WIDTH = 200;
+const LEGEND_HEIGHT = 10;
+const LEGEND_STEPS = 50;
+
+const COLOR_STOP_LOW  = [207, 226, 245]; // #cfe2f5
+const COLOR_STOP_MID  = [74,  144, 217]; // #4a90d9
+const COLOR_STOP_HIGH = [18,  41,  74];  // #12294a
+
+const DEFAULT_INFO = "Hover a cell to see its value.";
+
+const STYLES = {
+  root: {
+    display: "flex", flexDirection: "column", alignItems: "center",
+    gap: "10px", padding: "12px", background: "#f7f7f7",
+    borderRadius: "8px", fontFamily: "Arial, sans-serif",
+  },
+  controls: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", justifyContent: "center" },
+  btnBase: {
+    padding: "6px 20px", border: "2px solid #4a90d9", borderRadius: "20px",
+    background: "white", color: "#4a90d9", fontSize: "13px",
+    fontWeight: "600", cursor: "pointer",
+  },
+  btnActive: { background: "#4a90d9", color: "white" },
+  sliderRow: {
+    display: "flex", alignItems: "center", gap: "8px",
+    fontSize: "12px", color: "#555",
+  },
+  slider: { width: "160px", cursor: "pointer" },
+  vizContainer: {
+    position: "relative", display: "block", lineHeight: 0,
+  },
+  canvas: { position: "absolute", top: 0, left: 0, display: "block" },
+  svg:    { position: "absolute", top: 0, left: 0, background: "transparent", overflow: "visible", pointerEvents: "none" },
+  info:   { fontSize: "12px", color: "#555", minHeight: "18px", textAlign: "center" },
+};
+
+
+// Linearly blend two [r, g, b] stops by fraction f in [0, 1].
+function blendRgb(a, b, f) {
+  const r = Math.round(a[0] + f * (b[0] - a[0]));
+  const g = Math.round(a[1] + f * (b[1] - a[1]));
+  const bl = Math.round(a[2] + f * (b[2] - a[2]));
+  return `rgb(${r}, ${g}, ${bl})`;
+}
+
+
+// Map a matrix value to its fill color using a 3-stop blue ramp.
+function cellColor(value, max) {
+  if (value === 0) return "#ffffff";
+  const t = max > 0 ? value / max : 0;
+  const p = 0.15 + 0.85 * t;
+  if (p <= 0.5) {
+    return blendRgb(COLOR_STOP_LOW, COLOR_STOP_MID, p / 0.5);
+  }
+  return blendRgb(COLOR_STOP_MID, COLOR_STOP_HIGH, (p - 0.5) / 0.5);
+}
+
+
+// Find the largest value across all cells in the matrix, including the diagonal.
+function getMatrixMax(matrix) {
+  let max = 0;
+  for (let i = 0; i < matrix.length; i++) {
+    const row = matrix[i];
+    for (let j = 0; j < row.length; j++) {
+      if (row[j] > max) max = row[j];
+    }
+  }
+  return max;
+}
+
+
+// Compute the pixel size of each square matrix cell.
+function getCellSize(n) {
+  if (n <= 0) return 0;
+  return Math.max(2, Math.floor(GRID_SPACE / n));
+}
+
+
+// Compute the square container, canvas, and SVG size in pixels.
+function getCanvasSize(n, cell) {
+  return Math.max(MIN_SIZE, GUTTER + cell * n + 30);
+}
+
+
+// Find the floored min and ceiled max across nonzero off-diagonal cells.
+function getTractRange(labels, matrix) {
+  const n = labels.length;
+  let min = Infinity, max = -Infinity;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (i !== j && matrix[i][j] !== 0) {
+        min = Math.min(min, matrix[i][j]);
+        max = Math.max(max, matrix[i][j]);
+      }
+    }
+  }
+  return [Math.floor(min), Math.ceil(max)];
+}
+
+
+// Build the hover info text for a matrix cell, or return the default prompt.
+function getHoverText(hover, mode, labels, matrix, tractMin, tractMax) {
+  if (!hover || hover.row >= labels.length || hover.col >= labels.length) {
+    return DEFAULT_INFO;
+  }
+  const { row, col } = hover;
+  const rowName = labels[row];
+  const colName = labels[col];
+  const value = matrix[row][col];
+
+  if (value === 0) return `row ${rowName}, column ${colName}, no connection`;
+
+  if (mode === "tracts") {
+    const t = value.toFixed(1);
+    if (value < tractMin || value > tractMax) {
+      return `row ${rowName}, column ${colName}, tract ${t} mm, outside the slider range`;
+    }
+    return `row ${rowName}, column ${colName}, tract ${t} mm`;
+  }
+
+  const weight = value.toPrecision(3);
+  if (row === col) {
+    return `row ${rowName}, column ${colName}, self connection, weight ${weight}, not drawn in the chord view`;
+  }
+  return `row ${rowName}, column ${colName}, weight ${weight}`;
+}
+
+
+// Draw the adjacency matrix and its outer border onto the canvas.
+function drawMatrix(canvas, matrix, n, max, mode, tractMin, tractMax, size) {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = size * dpr;
+  canvas.height = size * dpr;
+  canvas.style.width = size + "px";
+  canvas.style.height = size + "px";
+
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, size, size);
+
+  if (n <= 0) return;
+
+  const cell = getCellSize(n);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const val = matrix[i][j];
+      const outsideRange = mode === "tracts" && (val < tractMin || val > tractMax);
+      ctx.fillStyle = val === 0 || outsideRange ? "#ffffff" : cellColor(val, max);
+      ctx.fillRect(GUTTER + j * cell, GUTTER + i * cell, cell, cell);
+    }
+  }
+
+  const gridSize = n * cell;
+  ctx.strokeStyle = "#cccccc";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(GUTTER, GUTTER, gridSize, gridSize);
+}
+
+
+// Render row and column region labels when cells are at least 6 pixels wide.
+function renderAxisLabels(labels, cell, hover) {
+  if (cell < 6) return null;
+  const labelStyle = { fontSize: 8, fill: "#555", fontFamily: "Arial" };
+  return (
+    <g>
+      {labels.map((label, i) => {
+        const y = GUTTER + i * cell + cell / 2;
+        const fontWeight = hover && hover.row === i ? 700 : 400;
+        return (
+          <text
+            key={"row-" + i}
+            x={GUTTER - 4}
+            y={y}
+            textAnchor="end"
+            dominantBaseline="central"
+            fontWeight={fontWeight}
+            {...labelStyle}
+          >
+            {label}
+          </text>
+        );
+      })}
+      {labels.map((label, j) => {
+        const x = GUTTER + j * cell + cell / 2;
+        const y = GUTTER - 4;
+        const fontWeight = hover && hover.col === j ? 700 : 400;
+        return (
+          <text
+            key={"col-" + j}
+            x={x}
+            y={y}
+            textAnchor="start"
+            dominantBaseline="central"
+            transform={`rotate(-90, ${x}, ${y})`}
+            fontWeight={fontWeight}
+            {...labelStyle}
+          >
+            {label}
+          </text>
+        );
+      })}
+    </g>
+  );
+}
+
+
+// Draw a 1.5px dark outline rectangle around the hovered cell in the SVG layer.
+function renderHoverRect(hover, cell) {
+  if (!hover || cell <= 0) return null;
+  return (
+    <rect
+      x={GUTTER + hover.col * cell}
+      y={GUTTER + hover.row * cell}
+      width={cell}
+      height={cell}
+      fill="none"
+      stroke="#333333"
+      strokeWidth={1.5}
+    />
+  );
+}
+
+
+// Render the horizontal colour legend bar and min/max labels below the grid.
+function renderLegend(gridSize, max, mode, size) {
+  const legendX = GUTTER;
+  const legendY = Math.min(GUTTER + gridSize + 14, size - LEGEND_HEIGHT - 16);
+  const stepWidth = LEGEND_WIDTH / LEGEND_STEPS;
+  const textY = legendY + LEGEND_HEIGHT + 11;
+  const textStyle = { fontSize: 9, fill: "#555", fontFamily: "Arial" };
+
+  const steps = [];
+  for (let k = 0; k < LEGEND_STEPS; k++) {
+    const t = k / (LEGEND_STEPS - 1);
+    const fill = max > 0 ? cellColor(t, 1) : "#ffffff";
+    steps.push(
+      <rect
+        key={k}
+        x={legendX + k * stepWidth}
+        y={legendY}
+        width={stepWidth}
+        height={LEGEND_HEIGHT}
+        fill={fill}
+      />
+    );
+  }
+
+  return (
+    <g>
+      {steps}
+      <rect
+        x={legendX}
+        y={legendY}
+        width={LEGEND_WIDTH}
+        height={LEGEND_HEIGHT}
+        fill="none"
+        stroke="#cccccc"
+        strokeWidth={1}
+      />
+      <text x={legendX} y={textY} textAnchor="start" {...textStyle}>
+        0
+      </text>
+      <text x={legendX + LEGEND_WIDTH} y={textY} textAnchor="end" {...textStyle}>
+        {max.toFixed(2) + (mode === "tracts" ? " mm" : "")}
+      </text>
+    </g>
+  );
+}
+
+
+export default function ConnectivityMatrix({ connectivity }) {
+  const canvasRef = React.useRef(null);
+  const [mode, setMode] = React.useState("weights");
+  const [hover, setHover] = React.useState(null);
+
+  const labels = connectivity.region_labels;
+  const matrix = mode === "weights" ? connectivity.weights : connectivity.tract_lengths;
+  const n = labels.length;
+  const cell = getCellSize(n);
+  const gridSize = n * cell;
+  const size = getCanvasSize(n, cell);
+
+  const tractRange = React.useMemo(() => {
+    return getTractRange(labels, connectivity.tract_lengths);
+  }, [labels, connectivity.tract_lengths]);
+
+  const [tractMin, setTractMin] = React.useState(tractRange[0]);
+  const [tractMax, setTractMax] = React.useState(tractRange[1]);
+
+  React.useEffect(() => {
+    setTractMin(tractRange[0]);
+    setTractMax(tractRange[1]);
+  }, [tractRange]);
+
+  React.useEffect(() => {
+    setHover(null);
+  }, [mode, matrix, n]);
+
+  const max = React.useMemo(() => {
+    return getMatrixMax(matrix);
+  }, [matrix]);
+
+  React.useEffect(() => {
+    if (canvasRef.current) {
+      drawMatrix(canvasRef.current, matrix, n, max, mode, tractMin, tractMax, size);
+    }
+  }, [matrix, n, max, mode, tractMin, tractMax, size]);
+
+  // Map mouse coordinates inside vizContainer to { row, col }, or null if outside the grid.
+  function cellFromMouse(event, containerElement) {
+    if (!containerElement || cell <= 0) return null;
+    const rect = containerElement.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    if (x < GUTTER || y < GUTTER) return null;
+    const col = Math.floor((x - GUTTER) / cell);
+    const row = Math.floor((y - GUTTER) / cell);
+    if (row < 0 || row >= n || col < 0 || col >= n) return null;
+    return { row, col };
+  }
+
+  // Update hover state when the pointer moves to a different cell.
+  function handleMouseMove(event) {
+    const next = cellFromMouse(event, event.currentTarget);
+    setHover(prev => {
+      if (prev === next) return prev;
+      if (prev && next && prev.row === next.row && prev.col === next.col) return prev;
+      return next;
+    });
+  }
+
+  // Clear hover state when the pointer leaves vizContainer.
+  function handleMouseLeave() {
+    setHover(null);
+  }
+
+  return (
+    <div style={STYLES.root}>
+      <div style={STYLES.controls}>
+        {/* Mode toggle */}
+        <button
+          style={mode === "weights" ? {...STYLES.btnBase, ...STYLES.btnActive} : STYLES.btnBase}
+          onClick={() => setMode("weights")}>Weights</button>
+        <button
+          style={mode === "tracts" ? {...STYLES.btnBase, ...STYLES.btnActive} : STYLES.btnBase}
+          onClick={() => setMode("tracts")}>Tract Lengths</button>
+      </div>
+
+      {/* Tract length range sliders — only shown in tracts mode */}
+      {mode === "tracts" && (
+        <div style={STYLES.controls}>
+          <div style={STYLES.sliderRow}>
+            <span>Min tract:</span>
+            <input type="range" style={STYLES.slider}
+              min={tractRange[0]} max={tractRange[1]} step={1}
+              value={tractMin}
+              onChange={e => {
+                const v = Number(e.target.value);
+                setTractMin(v);
+                if (v > tractMax) setTractMax(v);
+              }} />
+            <span style={{ minWidth: "40px" }}>{tractMin} mm</span>
+          </div>
+          <div style={STYLES.sliderRow}>
+            <span>Max tract:</span>
+            <input type="range" style={STYLES.slider}
+              min={tractRange[0]} max={tractRange[1]} step={1}
+              value={tractMax}
+              onChange={e => {
+                const v = Number(e.target.value);
+                setTractMax(v);
+                if (v < tractMin) setTractMin(v);
+              }} />
+            <span style={{ minWidth: "40px" }}>{tractMax} mm</span>
+          </div>
+        </div>
+      )}
+
+      <div
+        style={{ ...STYLES.vizContainer, width: size + "px", height: size + "px" }}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+      >
+        <canvas
+          ref={canvasRef}
+          width={size}
+          height={size}
+          style={STYLES.canvas}
+        />
+        <svg width={size} height={size} style={STYLES.svg}>
+          {renderAxisLabels(labels, cell, hover)}
+          {renderHoverRect(hover, cell)}
+          {renderLegend(gridSize, max, mode, size)}
+        </svg>
+      </div>
+      <div style={STYLES.info}>{getHoverText(hover, mode, labels, matrix, tractMin, tractMax)}</div>
+    </div>
+  );
+}

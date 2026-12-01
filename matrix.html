@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>TVB Connectivity Matrix</title>
+</head>
+<body>
+  <p><a href="index.html">Chord view</a></p>
+  <div id="root"></div>
+  <script src="data/connectivity.data.js"></script>
+  <script src="dist/connectivity.js"></script>
+  <script>
+    TVBConnectivity.mountMatrix(document.getElementById("root"), { connectivity: window.TVB_CONNECTIVITY });
+  </script>
+</body>
+</html>
