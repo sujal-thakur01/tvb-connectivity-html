@@ -12,6 +12,11 @@ const COLOR_STOP_LOW  = [207, 226, 245]; // #cfe2f5
 const COLOR_STOP_MID  = [74,  144, 217]; // #4a90d9
 const COLOR_STOP_HIGH = [18,  41,  74];  // #12294a
 
+const COLOR_OUTGOING      = "rgba(231, 76,  60,  0.85)";
+const COLOR_INCOMING      = "rgba(46,  204, 113, 0.85)";
+const COLOR_NODE_DEFAULT  = "#555";
+const COLOR_NODE_SELECTED = "#f39c12";
+
 const DEFAULT_INFO = "Hover a cell to see its value.";
 
 const STYLES = {
@@ -27,6 +32,10 @@ const STYLES = {
     fontWeight: "600", cursor: "pointer",
   },
   btnActive: { background: "#4a90d9", color: "white" },
+  btnClear: {
+    padding: "5px 14px", border: "1.5px solid #e74c3c", borderRadius: "20px",
+    background: "white", color: "#e74c3c", fontSize: "12px", cursor: "pointer",
+  },
   sliderRow: {
     display: "flex", alignItems: "center", gap: "8px",
     fontSize: "12px", color: "#555",
@@ -132,8 +141,53 @@ function getHoverText(hover, mode, labels, matrix, tractMin, tractMax) {
 }
 
 
+// Return true when cell (i, j) counts as a connection in the current mode.
+function isActiveCell(i, j, val, mode, tractMin, tractMax) {
+  if (i === j || val === 0) return false;
+  if (mode === "tracts" && (val < tractMin || val > tractMax)) return false;
+  return true;
+}
+
+
+// Compute outgoing/incoming counts and connected region indices for selected region r.
+function getSelectionInfo(r, matrix, n, mode, tractMin, tractMax) {
+  const outSet = new Set();
+  const inSet = new Set();
+  if (r === null || r < 0 || r >= n) {
+    return { outgoing: 0, incoming: 0, outSet, inSet };
+  }
+  for (let j = 0; j < n; j++) {
+    if (isActiveCell(r, j, matrix[r][j], mode, tractMin, tractMax)) {
+      outSet.add(j);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    if (isActiveCell(i, r, matrix[i][r], mode, tractMin, tractMax)) {
+      inSet.add(i);
+    }
+  }
+  return { outgoing: outSet.size, incoming: inSet.size, outSet, inSet };
+}
+
+
+// Build the info text shown when a region is selected and no cell is hovered.
+function getSelectionText(name, outgoing, incoming) {
+  return `${name} — ${outgoing} outgoing (red), ${incoming} incoming (green)`;
+}
+
+
+// Pick the axis label colour for a region index based on the current selection.
+function getLabelColor(index, selected, outSet, inSet) {
+  if (selected === null) return COLOR_NODE_DEFAULT;
+  if (index === selected) return COLOR_NODE_SELECTED;
+  if (outSet.has(index)) return "#e74c3c";
+  if (inSet.has(index)) return "#27ae60";
+  return COLOR_NODE_DEFAULT;
+}
+
+
 // Draw the adjacency matrix and its outer border onto the canvas.
-function drawMatrix(canvas, matrix, n, max, mode, tractMin, tractMax, size) {
+function drawMatrix(canvas, matrix, n, max, mode, tractMin, tractMax, size, selected) {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = size * dpr;
   canvas.height = size * dpr;
@@ -151,11 +205,13 @@ function drawMatrix(canvas, matrix, n, max, mode, tractMin, tractMax, size) {
     for (let j = 0; j < n; j++) {
       const val = matrix[i][j];
       const outsideRange = mode === "tracts" && (val < tractMin || val > tractMax);
+      ctx.globalAlpha = selected !== null && i !== selected && j !== selected ? 0.25 : 1;
       ctx.fillStyle = val === 0 || outsideRange ? "#ffffff" : cellColor(val, max);
       ctx.fillRect(GUTTER + j * cell, GUTTER + i * cell, cell, cell);
     }
   }
 
+  ctx.globalAlpha = 1;
   const gridSize = n * cell;
   ctx.strokeStyle = "#cccccc";
   ctx.lineWidth = 1;
@@ -164,14 +220,20 @@ function drawMatrix(canvas, matrix, n, max, mode, tractMin, tractMax, size) {
 
 
 // Render row and column region labels when cells are at least 6 pixels wide.
-function renderAxisLabels(labels, cell, hover) {
+function renderAxisLabels(labels, cell, hover, selected, outSet, inSet, onSelect) {
   if (cell < 6) return null;
-  const labelStyle = { fontSize: 8, fill: "#555", fontFamily: "Arial" };
+  const labelStyle = {
+    fontSize: 8,
+    fontFamily: "Arial",
+    pointerEvents: "auto",
+    cursor: "pointer",
+  };
   return (
     <g>
       {labels.map((label, i) => {
         const y = GUTTER + i * cell + cell / 2;
         const fontWeight = hover && hover.row === i ? 700 : 400;
+        const fill = getLabelColor(i, selected, outSet, inSet);
         return (
           <text
             key={"row-" + i}
@@ -180,7 +242,12 @@ function renderAxisLabels(labels, cell, hover) {
             textAnchor="end"
             dominantBaseline="central"
             fontWeight={fontWeight}
-            {...labelStyle}
+            fill={fill}
+            style={labelStyle}
+            onClick={e => {
+              e.stopPropagation();
+              onSelect(i);
+            }}
           >
             {label}
           </text>
@@ -190,6 +257,7 @@ function renderAxisLabels(labels, cell, hover) {
         const x = GUTTER + j * cell + cell / 2;
         const y = GUTTER - 4;
         const fontWeight = hover && hover.col === j ? 700 : 400;
+        const fill = getLabelColor(j, selected, outSet, inSet);
         return (
           <text
             key={"col-" + j}
@@ -199,12 +267,46 @@ function renderAxisLabels(labels, cell, hover) {
             dominantBaseline="central"
             transform={`rotate(-90, ${x}, ${y})`}
             fontWeight={fontWeight}
-            {...labelStyle}
+            fill={fill}
+            style={labelStyle}
+            onClick={e => {
+              e.stopPropagation();
+              onSelect(j);
+            }}
           >
             {label}
           </text>
         );
       })}
+    </g>
+  );
+}
+
+
+// Draw red row and green column outline rectangles around the selected region.
+function renderSelectionRects(selected, n, cell) {
+  if (selected === null || cell <= 0 || n <= 0) return null;
+  const gridSize = n * cell;
+  return (
+    <g>
+      <rect
+        x={GUTTER}
+        y={GUTTER + selected * cell}
+        width={gridSize}
+        height={cell}
+        fill="none"
+        stroke={COLOR_OUTGOING}
+        strokeWidth={2}
+      />
+      <rect
+        x={GUTTER + selected * cell}
+        y={GUTTER}
+        width={cell}
+        height={gridSize}
+        fill="none"
+        stroke={COLOR_INCOMING}
+        strokeWidth={2}
+      />
     </g>
   );
 }
@@ -278,6 +380,7 @@ export default function ConnectivityMatrix({ connectivity }) {
   const canvasRef = React.useRef(null);
   const [mode, setMode] = React.useState("weights");
   const [hover, setHover] = React.useState(null);
+  const [selected, setSelected] = React.useState(null);
 
   const labels = connectivity.region_labels;
   const matrix = mode === "weights" ? connectivity.weights : connectivity.tract_lengths;
@@ -300,17 +403,22 @@ export default function ConnectivityMatrix({ connectivity }) {
 
   React.useEffect(() => {
     setHover(null);
+    setSelected(null);
   }, [mode, matrix, n]);
 
   const max = React.useMemo(() => {
     return getMatrixMax(matrix);
   }, [matrix]);
 
+  const selectionInfo = React.useMemo(() => {
+    return getSelectionInfo(selected, matrix, n, mode, tractMin, tractMax);
+  }, [selected, matrix, n, mode, tractMin, tractMax]);
+
   React.useEffect(() => {
     if (canvasRef.current) {
-      drawMatrix(canvasRef.current, matrix, n, max, mode, tractMin, tractMax, size);
+      drawMatrix(canvasRef.current, matrix, n, max, mode, tractMin, tractMax, size, selected);
     }
-  }, [matrix, n, max, mode, tractMin, tractMax, size]);
+  }, [matrix, n, max, mode, tractMin, tractMax, size, selected]);
 
   // Map mouse coordinates inside vizContainer to { row, col }, or null if outside the grid.
   function cellFromMouse(event, containerElement) {
@@ -323,6 +431,11 @@ export default function ConnectivityMatrix({ connectivity }) {
     const row = Math.floor((y - GUTTER) / cell);
     if (row < 0 || row >= n || col < 0 || col >= n) return null;
     return { row, col };
+  }
+
+  // Toggle selection for a region index; clicking the selected region clears it.
+  function toggleRegion(index) {
+    setSelected(prev => (prev === index ? null : index));
   }
 
   // Update hover state when the pointer moves to a different cell.
@@ -340,6 +453,18 @@ export default function ConnectivityMatrix({ connectivity }) {
     setHover(null);
   }
 
+  // Select the row region when clicking a grid cell; ignore clicks outside the grid.
+  function handleGridClick(event) {
+    const hit = cellFromMouse(event, event.currentTarget);
+    if (hit) toggleRegion(hit.row);
+  }
+
+  const infoText = hover
+    ? getHoverText(hover, mode, labels, matrix, tractMin, tractMax)
+    : selected !== null
+      ? getSelectionText(labels[selected], selectionInfo.outgoing, selectionInfo.incoming)
+      : DEFAULT_INFO;
+
   return (
     <div style={STYLES.root}>
       <div style={STYLES.controls}>
@@ -350,6 +475,10 @@ export default function ConnectivityMatrix({ connectivity }) {
         <button
           style={mode === "tracts" ? {...STYLES.btnBase, ...STYLES.btnActive} : STYLES.btnBase}
           onClick={() => setMode("tracts")}>Tract Lengths</button>
+        {selected !== null && (
+          <button style={STYLES.btnClear} onClick={() => setSelected(null)}>
+            ✕ Clear</button>
+        )}
       </div>
 
       {/* Tract length range sliders — only shown in tracts mode */}
@@ -386,6 +515,7 @@ export default function ConnectivityMatrix({ connectivity }) {
         style={{ ...STYLES.vizContainer, width: size + "px", height: size + "px" }}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
+        onClick={handleGridClick}
       >
         <canvas
           ref={canvasRef}
@@ -394,12 +524,13 @@ export default function ConnectivityMatrix({ connectivity }) {
           style={STYLES.canvas}
         />
         <svg width={size} height={size} style={STYLES.svg}>
-          {renderAxisLabels(labels, cell, hover)}
+          {renderAxisLabels(labels, cell, hover, selected, selectionInfo.outSet, selectionInfo.inSet, toggleRegion)}
+          {renderSelectionRects(selected, n, cell)}
           {renderHoverRect(hover, cell)}
           {renderLegend(gridSize, max, mode, size)}
         </svg>
       </div>
-      <div style={STYLES.info}>{getHoverText(hover, mode, labels, matrix, tractMin, tractMax)}</div>
+      <div style={STYLES.info}>{infoText}</div>
     </div>
   );
 }
