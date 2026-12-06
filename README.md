@@ -1,63 +1,236 @@
 # TVB Connectivity HTML
 
-The TVB Connectivity chord diagram from `tvb-widgets` in a plain HTML page.
+See how the regions of a TVB brain connect to each other, in a plain web page. There are two views: a **chord diagram** and an **adjacency matrix**.
 
 ![licence](https://img.shields.io/badge/licence-GPL-blue)
 ![no server](https://img.shields.io/badge/no%20server-client%20only-brightgreen)
 ![works from file://](https://img.shields.io/badge/works%20from-file%3A%2F%2F-blue)
+![light and dark](https://img.shields.io/badge/theme-light%20and%20dark-555)
 
-![TVB Connectivity chord diagram](docs/hero.png)
+| Chord view | Matrix view |
+| --- | --- |
+| ![Chord view](docs/chord.png) | ![Matrix view](docs/matrix.png) |
 
-## What this is
+**Live demo:** [Chord view](https://sujal-thakur01.github.io/tvb-connectivity-html/) and [Matrix view](https://sujal-thakur01.github.io/tvb-connectivity-html/matrix.html)
 
-This is the TVB Connectivity chord diagram from `tvb-widgets`, packaged as a plain HTML page. Everything runs on the client side in the browser with no Python and no Jupyter server. You can open it directly from disk or host it on GitHub Pages, which makes it easy to embed in docs and papers.
+## Contents
 
-## What you can do
+1. [What this is, in one minute](#what-this-is-in-one-minute)
+2. [What is new in this version](#what-is-new-in-this-version)
+3. [How to read the chord view](#how-to-read-the-chord-view)
+4. [How to read the matrix view](#how-to-read-the-matrix-view)
+5. [How the two views match](#how-the-two-views-match)
+6. [Light mode, dark mode and screen sizes](#light-mode-dark-mode-and-screen-sizes)
+7. [What I checked](#what-i-checked)
+8. [Quick start](#quick-start)
+9. [Data contract](#data-contract)
+10. [How the pieces fit together](#how-the-pieces-fit-together)
+11. [Build and export](#build-and-export)
+12. [Open questions for the TVB team](#open-questions-for-the-tvb-team)
+13. [What comes next](#what-comes-next)
+14. [Credits and licence](#credits-and-licence)
 
-![Region lA1 selected showing 12 outgoing red and 14 incoming green connections](docs/region.png)
+## What this is, in one minute
 
-Click a region to see its outgoing connections in red and incoming connections in green. Here `lA1` is selected, showing 12 outgoing and 14 incoming lines.
+A TVB **connectivity** describes a brain as a list of regions plus two tables of numbers:
 
-![Tract Lengths mode with Min slider around 139 mm](docs/tract.png)
+* **weights**: how strong the connection between two regions is.
+* **tract lengths**: how long the fibre between two regions is, in mm.
 
-Switch to Tract Lengths mode and drag the Min and Max sliders to filter edges by length. With Min around 139 mm, only the long tracts remain, and Clear removes the selection.
+The data here is the default connectivity that ships with TVB. It has 76 regions: 38 in the right hemisphere (names start with `r`) and 38 in the left (names start with `l`).
 
-## Live demo
+This repo shows that data in the browser in two ways:
 
-[Open the live demo](https://sujal-thakur01.github.io/tvb-connectivity-html/)
+| | Chord view | Matrix view |
+| --- | --- | --- |
+| Page | `index.html` | `matrix.html` |
+| What you see | Regions on a circle, connections as lines | A 76 by 76 grid, one coloured square per pair of regions |
+| Good for | Getting a feel for the overall shape | Reading exact values, spotting patterns and blocks |
+| Comes from | The chord widget in [tvb-widgets](https://github.com/the-virtual-brain/tvb-widgets), unchanged | New, written for this repo |
+
+Everything runs in the browser. You don't need Python, Jupyter or any server. You can open the files straight from your disk or host them on GitHub Pages.
+
+## What is new in this version
+
+* **Adjacency matrix view** (`matrix.html`, code in `src/connectivity_matrix.tsx`). It reads the same data in the same format as the chord view.
+* **Tabs** at the top switch between Chord and Matrix.
+* **Light and dark mode.** The page follows your system or browser setting by itself.
+* **Works on every screen size.** Both views shrink to fit the window and the page never scrolls sideways.
+* **Clear hover info.** Hovering a square shows the row region, the column region and the value.
+
+The chord code in `src/connectivity.tsx` is still the same file as in tvb-widgets. All the new layout, tabs and dark mode for the chord page are done from outside it, in `index.html` and `style.css`.
+
+## How to read the chord view
+
+![Chord view with lA1 selected](docs/chord_region.png)
+
+1. Each dot on the circle is one region.
+2. Each line is one connection between two regions.
+3. **Click a region name** to select it. Its outgoing lines turn red and its incoming lines turn green. In the picture, `lA1` is selected and shows 12 outgoing and 14 incoming.
+4. Use the **Weights** and **Tract Lengths** buttons to switch which numbers are used.
+5. In Tract Lengths mode, two sliders appear (**Min tract** and **Max tract**). Only connections with a length between the two values are drawn.
+6. **Clear** removes the selection. It doesn't reset the sliders.
+
+![Chord view in Tract Lengths mode with Min at 139 mm and rPFCPOL selected](docs/chord_tracts.png)
+
+Above: Tract Lengths mode with Min at 139 mm. Only the long fibres stay. `rPFCPOL` is selected and shows 4 outgoing and 4 incoming.
+
+## How to read the matrix view
+
+![Matrix view with lA1 selected](docs/matrix_region.png)
+
+### The grid
+
+* Every **row** is a region and every **column** is a region, in the same order.
+* The square at **row i, column j** holds the value between region i and region j.
+* A **white** square (dark grey in dark mode) means 0, so there's no connection.
+* A **coloured** square means there is a connection. Darker blue means a bigger value.
+
+### The four blocks
+
+A thin line splits the grid into right and left hemispheres, which gives four blocks:
+
+| | Columns: right hemisphere | Columns: left hemisphere |
+| --- | --- | --- |
+| **Rows: right hemisphere** | right to right (top left) | right to left (top right) |
+| **Rows: left hemisphere** | left to right (bottom left) | left to left (bottom right) |
+
+The two blocks on the main diagonal are full of squares, because most connections stay inside one hemisphere. The other two blocks are mostly empty except for a thin diagonal line. Those are the links between a region and the same region on the other side.
+
+### Colours
+
+The colour scale under the grid goes from 0 to the biggest value in the data:
+
+| Mode | Scale | Biggest value |
+| --- | --- | --- |
+| Weights | 0 to 3.00 | 3.00 |
+| Tract Lengths | 0 to 153.49 mm | 153.49 mm |
+
+Every coloured square starts from a light blue instead of white. A very small value is still easy to see and never looks the same as "no connection".
+
+### Hover
+
+![Hovering row lA1, column rA1 in Tract Lengths mode](docs/matrix_hover.png)
+
+Move the mouse over a square. The row and column light up, and a small box shows the row region, the column region and the value. In the picture: row `lA1`, column `rA1`, tract 73.8 mm.
+
+The same text also shows in the line above the grid. A few special cases:
+
+* `no connection` when the value is 0.
+* `outside the slider range` when a tract is hidden by the sliders.
+* `self connection, not drawn in the chord view` for squares on the main diagonal (a region to itself). 66 of the 76 regions have one. The matrix shows them, but the chord view doesn't draw them and the counts skip them.
+
+### Select a region
+
+* **Click a square or a region name** to select that region.
+* Its **row gets a red frame**. Those are its outgoing connections.
+* Its **column gets a green frame**. Those are its incoming connections.
+* The names of the regions it connects to turn red or green, and everything else fades.
+* The line above the grid shows the counts, for example `lA1 — 12 outgoing (red), 14 incoming (green)`.
+* **Clear** removes the selection and keeps the sliders where they are.
+
+### Tract Lengths mode
+
+![Matrix in Tract Lengths mode with Min at 139 mm and rPFCPOL selected](docs/matrix_tracts.png)
+
+Tract Lengths mode works the same way as in the chord view. The Min and Max sliders hide every square outside the range. Above: Min at 139 mm and `rPFCPOL` selected, 4 outgoing and 4 incoming, the same counts as the chord view.
+
+## How the two views match
+
+Both views read the same three fields from the same file. One number shows up in both places:
+
+```mermaid
+flowchart LR
+  V["weights[i][j]<br/>one number in the data"] --> M["Matrix<br/>square at row i, column j"]
+  V --> C["Chord<br/>line from region i to region j"]
+```
+
+Example with 3 made up regions. The weights table on the left becomes a matrix of squares, and each nonzero cell becomes one chord line:
+
+| row \ column | R1 | R2 | R3 |
+| --- | --- | --- | --- |
+| **R1** | 0 | 1.2 | 0 |
+| **R2** | 0.5 | 0 | 0.8 |
+| **R3** | 0 | 0 | 0 |
+
+* R1 row, R2 column is 1.2, so there's a line R1 to R2.
+* R2 row, R1 column is 0.5, so there's a line R2 to R1.
+* R2 row, R3 column is 0.8, so there's a line R2 to R3.
+* Every other cell is 0, so it gets no line and a white square.
+
+"Outgoing" for a region means its **row** and "incoming" means its **column**, in both views. That's why the counts agree. Which way the signal really flows in TVB is still an open question, see [below](#open-questions-for-the-tvb-team).
+
+## Light mode, dark mode and screen sizes
+
+| Light | Dark |
+| --- | --- |
+| ![Matrix in light mode](docs/matrix.png) | ![Matrix in dark mode](docs/matrix_dark.png) |
+| ![Chord in light mode](docs/chord.png) | ![Chord in dark mode](docs/chord_dark.png) |
+
+* **Light and dark:** the page reads your system setting (`prefers-color-scheme`) and switches by itself, even while the page is open. There's no button to switch for now.
+* **Dark matrix:** same colour rule, but empty squares are a dark panel colour and bigger values are brighter blue.
+* **Dark chord:** the chord file isn't touched. The page inverts its colours from outside with a CSS filter.
+* **Screen sizes:** on wide screens the views show at full size. On smaller screens they shrink to fit the width, and hover and click still hit the right square. On a phone every second region name is shown and a note says to pinch to zoom.
+
+<img src="docs/matrix_phone.png" alt="Matrix view on a 390 px wide phone screen" width="260">
+
+## What I checked
+
+All values were compared with `data/connectivity.json`, the file both views read. I did **not** compare the matrix with the tvb-widgets notebook. The older chord only demo was compared with the notebook and matched (same 76 regions, `lA1` 12 and 14, same edges dropped by the sliders).
+
+| Check | Chord | Matrix | Data file |
+| --- | --- | --- | --- |
+| Number of regions | 76 | 76 | 76 |
+| `lA1` selected, Weights | 12 out, 14 in | 12 out, 14 in | 12 out, 14 in |
+| `lA1` selected, Tract Lengths, default sliders | 73 out, 73 in | 73 out, 73 in | 73 out, 73 in |
+| `lA1`, Min 69 mm | 30 out, 30 in | 30 out, 30 in | 30 out, 30 in |
+| `rPFCPOL`, Min 139 mm | 4 out, 4 in | 4 out, 4 in | 4 out, 4 in |
+| `rPFCCL`, Min 139 mm | 3 out, 3 in | 3 out, 3 in | 3 out, 3 in |
+| Hover `lA1` / `rA1`, Tract Lengths | | 73.8 mm | 73.80 mm |
+| Hover `rCCA` / `lCCA`, Tract Lengths | | 4.9 mm | matches |
+| Hover `rA1` / `rTCS`, Weights | | 3.00 | 3.00 |
+
+Other checks:
+
+* Clear removes only the selection. The sliders stay where they were, in both views.
+* Switching between Weights and Tract Lengths clears the selection and keeps the sliders.
+* Window widths 1440, 1280, 1024, 768 and 390 px: no sideways scrolling. Hover still reads 73.8 mm for `lA1` / `rA1` when the grid is shrunk.
+* Region names on the matrix don't overlap at 1440, 1280 or 1024 px.
+* Light and dark mode on both pages.
+* No errors in the browser console. Sharp at 200 percent zoom.
+* Works from `file://` and from GitHub Pages.
 
 ## Quick start
 
-1. Open `index.html` in a browser, or host this folder on GitHub Pages.
-2. To embed the diagram in another page, load `data/connectivity.data.js` and `dist/connectivity.js`.
-3. Call `TVBConnectivity.mount(el, props)` with your container element and connectivity data, as in `index.html` and `src/index.jsx`:
+1. Open `index.html` (chord) or `matrix.html` (matrix) in a browser. Or host this folder on GitHub Pages.
+2. To use a view in your own page, load `data/connectivity.data.js` and `dist/connectivity.js`.
+3. Call `TVBConnectivity.mount` for the chord or `TVBConnectivity.mountMatrix` for the matrix:
 
 ```html
-<div id="root"></div>
+<div id="chord"></div>
+<div id="matrix"></div>
 <script src="data/connectivity.data.js"></script>
 <script src="dist/connectivity.js"></script>
 <script>
-  const unmount = TVBConnectivity.mount(document.getElementById("root"), {
-    connectivity: window.TVB_CONNECTIVITY,
-  });
+  const data = { connectivity: window.TVB_CONNECTIVITY };
+  const unmountChord = TVBConnectivity.mount(document.getElementById("chord"), data);
+  const unmountMatrix = TVBConnectivity.mountMatrix(document.getElementById("matrix"), data);
 </script>
 ```
 
-`mount(el, props)` creates a React root on `el`, renders `<Connectivity {...props} />`, and returns a function to unmount it.
+Both functions create a React root on the element, draw the view, and give back a function that removes it again.
 
 ## Data contract
 
-The component reads 3 fields:
+Both views read the same 3 fields:
 
 | Field | Shape | Meaning |
 | --- | --- | --- |
 | `region_labels` | `n` | Array of region names |
 | `weights` | `n x n` | Matrix of connection weights |
-| `tract_lengths` | `n x n` | Matrix of tract lengths |
+| `tract_lengths` | `n x n` | Matrix of tract lengths in mm |
 
-Zero means no edge. The chord diagram draws a nonzero cell at row i, column j as a line from region i to region j. TVB's simulator describes the same cell as the connection from j to i, so the arrow direction is still an open question.
-
-Here is a small example with 3 regions:
+Zero means no edge. Example with 3 regions:
 
 ```json
 {
@@ -75,39 +248,59 @@ Here is a small example with 3 regions:
 }
 ```
 
-To use your own data, replace `data/connectivity.data.js` with your own `window.TVB_CONNECTIVITY` object, or pass `{ connectivity: yourData }` to `TVBConnectivity.mount`.
+To use your own data, replace `data/connectivity.data.js` with your own `window.TVB_CONNECTIVITY` object, or pass `{ connectivity: yourData }` to `mount` or `mountMatrix`.
 
-## Size
+## How the pieces fit together
 
-The minified bundle `dist/connectivity.js` is 171 kB. The whole page loads 263 kB over 3 local requests, with nothing fetched from a CDN.
+```mermaid
+flowchart LR
+  T["TVB default connectivity<br/>76 regions"] -->|scripts/export_data.py| J["data/connectivity.json<br/>data/connectivity.data.js"]
+  C["src/connectivity.tsx<br/>chord, from tvb-widgets"] --> E["esbuild"]
+  X["src/connectivity_matrix.tsx<br/>matrix, new"] --> E
+  I["src/index.jsx<br/>mount and mountMatrix"] --> E
+  E --> D["dist/connectivity.js<br/>one file, global TVBConnectivity"]
+  J --> P1["index.html<br/>Chord tab"]
+  D --> P1
+  J --> P2["matrix.html<br/>Matrix tab"]
+  D --> P2
+  S["style.css<br/>header, tabs, light and dark"] --> P1
+  S --> P2
+```
 
-## Checked against the notebook
-
-I compared the HTML page side by side with the `tvb-widgets` notebook. Both show the same 76 regions, the same lines for `lA1` (12 outgoing and 14 incoming), and the same edges dropped when moving the tract length sliders. Clicking Clear removes the selected region in both.
-
-## Project layout
+### Project layout
 
 ```text
 .
-├── index.html
+├── index.html                 chord page
+├── matrix.html                matrix page
+├── style.css                  page header, tabs, light and dark colours, sizing
 ├── package.json
 ├── data/
-│   ├── connectivity.data.js
-│   └── connectivity.json
+│   ├── connectivity.json      the data
+│   └── connectivity.data.js   the same data as window.TVB_CONNECTIVITY
 ├── dist/
-│   └── connectivity.js
-├── docs/
-│   ├── hero.png
-│   ├── region.png
-│   └── tract.png
+│   └── connectivity.js        built bundle used by both pages
+├── docs/                      screenshots used in this README
 ├── scripts/
-│   └── export_data.py
+│   └── export_data.py         exports the data from TVB
 └── src/
-    ├── connectivity.tsx
-    └── index.jsx
+    ├── connectivity.tsx       chord view, from tvb-widgets
+    ├── connectivity_matrix.tsx  matrix view
+    └── index.jsx              mount and mountMatrix
 ```
 
+### Size
+
+* `dist/connectivity.js`: about 182 kB minified (esbuild reports 181.5kb).
+* A whole page loads about 280 kB in 4 local files (HTML, CSS, data, bundle). Nothing comes from a CDN.
+
 ## Build and export
+
+Install the packages once:
+
+```sh
+npm install
+```
 
 Build `dist/connectivity.js`:
 
@@ -115,11 +308,23 @@ Build `dist/connectivity.js`:
 npx esbuild src/index.jsx --bundle --minify --format=iife --global-name=TVBConnectivity --define:process.env.NODE_ENV='"production"' --outfile=dist/connectivity.js
 ```
 
-Export the default connectivity data from `tvb-widgets` into `data/connectivity.json` and `data/connectivity.data.js`. Run it from the repo root. It needs `tvb-widgets` installed:
+Export the default connectivity from TVB into `data/connectivity.json` and `data/connectivity.data.js`. Run it from the repo root. It needs the TVB library, which comes with `tvb-widgets`:
 
 ```sh
 python scripts/export_data.py
 ```
+
+## Open questions for the TVB team
+
+1. **Direction.** Both views read row i, column j as "i to j". TVB's simulator reads a row as the region that receives the input, so the same cell would mean "j to i". Which reading should the widgets use?
+2. **Colours.** The matrix uses one blue scale with a light floor, so small values stay visible. Would a different scale (for example turbo) fit better? Is the dark mode palette fine?
+3. **Build step.** tvb-widgets would need a JavaScript build step (`package.json` and esbuild) for these views. Is that okay inside the repo?
+
+## What comes next
+
+* Package the chord and the matrix as reusable HTML widgets inside tvb-widgets, as discussed with the TVB team.
+* A 3D view of the connectivity that uses the region positions and draws the edges.
+* Answers to the questions above, then changes based on them.
 
 ## Notes on trajecturtle
 
@@ -127,8 +332,8 @@ Short notes on how trajecturtle builds and exports, and how its models compare w
 
 ## Credits and licence
 
-The chord diagram component in `src/connectivity.tsx` comes from [tvb-widgets](https://github.com/the-virtual-brain/tvb-widgets), (c) 2022 to 2026 TVB Widgets Team. Only the two import lines were changed.
+The chord component in `src/connectivity.tsx` comes from [tvb-widgets](https://github.com/the-virtual-brain/tvb-widgets), (c) 2022 to 2026 TVB Widgets Team. Only the two import lines were changed.
+
+The matrix component in `src/connectivity_matrix.tsx` and the page shell were written for this repo. They use the same data format as the chord.
 
 This repo uses the same licence as tvb-widgets, the GNU General Public License. See [`LICENSE`](LICENSE).
-
-
