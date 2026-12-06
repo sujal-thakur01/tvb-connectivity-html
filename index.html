@@ -2,11 +2,26 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
   <title>TVB Connectivity</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <p><a href="matrix.html">Matrix view</a></p>
-  <div id="root"></div>
+  <header class="pageHeader">
+    <h1>TVB Connectivity</h1>
+    <p class="subtitle">Region to region connections of a TVB connectome, shown as a chord diagram or as a matrix.</p>
+    <nav class="viewTabs" aria-label="Choose a view">
+      <a class="tab active" href="index.html" aria-current="page">Chord</a>
+      <a class="tab" href="matrix.html">Matrix</a>
+    </nav>
+  </header>
+  <main class="pageMain">
+    <div id="root"></div>
+  </main>
+  <footer class="pageFooter">
+    <a href="https://github.com/sujal-thakur01/tvb-connectivity-html">Source on GitHub</a>
+  </footer>
   <script src="data/connectivity.data.js"></script>
   <script src="dist/connectivity.js"></script>
   <script>
