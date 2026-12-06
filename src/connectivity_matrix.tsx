@@ -3,7 +3,7 @@ import * as React from "react";
 
 const MIN_SIZE      = 800;
 const GUTTER        = 96;
-const GRID_SPACE    = 988;
+const GRID_SPACE    = 1064;
 const LEGEND_WIDTH  = 320;
 const LEGEND_HEIGHT = 10;
 const LEGEND_STEPS  = 50;
@@ -372,7 +372,7 @@ function renderAxisLabels(labels, cell, scale, hover, selected, outSet, inSet, o
   if (cell < 6) return null;
   const step = cell * scale < 8 ? 2 : 1;
   const labelStyle = {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: "Arial",
     pointerEvents: "auto",
     cursor: "pointer",
