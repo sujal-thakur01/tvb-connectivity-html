@@ -45,6 +45,13 @@ body {
   padding-right: 16px;
 }
 
+/* Wider column for the matrix view */
+.matrixPage .pageHeader,
+.matrixPage .pageMain,
+.matrixPage .pageFooter {
+  max-width: 1200px;
+}
+
 /* Page title and subtitle */
 .pageHeader h1 {
   font-size: 24px;

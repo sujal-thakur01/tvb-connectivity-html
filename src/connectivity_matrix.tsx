@@ -2,8 +2,8 @@
 import * as React from "react";
 
 const MIN_SIZE      = 800;
-const GUTTER        = 70;
-const GRID_SPACE    = 836;
+const GUTTER        = 96;
+const GRID_SPACE    = 988;
 const LEGEND_WIDTH  = 320;
 const LEGEND_HEIGHT = 10;
 const LEGEND_STEPS  = 50;
@@ -17,11 +17,12 @@ const LIGHT = {
   clear: "#e74c3c",
   zeroCell: "#ffffff",
   zeroCellRgb: [255, 255, 255],
-  gridBorder: "#cccccc",
+  gridBorder: "#e2e6ec",
+  tooltipBg: "#ffffff",
   hoverBand: "rgba(18, 41, 74, 0.08)",
   hoverOutlineOuter: "#ffffff",
   hoverOutlineInner: "#12294a",
-  labelDefault: "#333",
+  labelDefault: "#333333",
   labelSelected: "#f39c12",
   labelOutgoing: "#e74c3c",
   labelIncoming: "#27ae60",
@@ -34,25 +35,26 @@ const LIGHT = {
 };
 
 const DARK = {
-  rootBg: "#1b1f25",
+  rootBg: "#1e1e1e",
   text: "#e6e8eb",
-  mutedText: "#aab2bb",
-  buttonBg: "#1b1f25",
+  mutedText: "#a0a0a0",
+  buttonBg: "#1e1e1e",
   accent: "#6aa9ee",
   clear: "#ff7b6b",
-  zeroCell: "#12151a",
-  zeroCellRgb: [18, 21, 26],
-  gridBorder: "#2d333b",
+  zeroCell: "#121212",
+  zeroCellRgb: [18, 18, 18],
+  gridBorder: "#333333",
+  tooltipBg: "#2a2a2a",
   hoverBand: "rgba(255, 255, 255, 0.10)",
-  hoverOutlineOuter: "#12151a",
+  hoverOutlineOuter: "#121212",
   hoverOutlineInner: "#ffffff",
-  labelDefault: "#c9d1d9",
+  labelDefault: "#d0d0d0",
   labelSelected: "#f39c12",
   labelOutgoing: "#ff7b6b",
   labelIncoming: "#4ade80",
   strokeOutgoing: "#ff7b6b",
   strokeIncoming: "#4ade80",
-  legendText: "#aab2bb",
+  legendText: "#a0a0a0",
   rampLow: [38, 70, 112],
   rampMid: [74, 144, 217],
   rampHigh: [214, 232, 252],
@@ -67,30 +69,17 @@ const STYLES = {
     gap: "10px", padding: "12px", boxSizing: "border-box",
     borderRadius: "8px", fontFamily: "Arial, sans-serif",
   },
-  toolbar: {
-    display: "flex", flexWrap: "wrap", alignItems: "center",
-    justifyContent: "center", gap: "8px 16px", width: "100%",
-  },
-  leftControls: {
+  modeRow: {
     display: "flex", alignItems: "center", justifyContent: "center",
     flexWrap: "wrap", gap: "8px",
   },
-  modeGroup: { display: "inline-flex" },
   btnBase: {
-    padding: "6px 20px", borderStyle: "solid",
-    fontSize: "14px", fontWeight: "600", cursor: "pointer",
-  },
-  btnLeft: {
-    borderRadius: "20px 0 0 20px",
-    borderTopWidth: "2px", borderRightWidth: "2px", borderBottomWidth: "2px", borderLeftWidth: "2px",
-  },
-  btnRight: {
-    borderRadius: "0 20px 20px 0",
-    borderTopWidth: "2px", borderRightWidth: "2px", borderBottomWidth: "2px", borderLeftWidth: "0",
+    padding: "6px 20px", borderWidth: "2px", borderStyle: "solid",
+    borderRadius: "20px", fontSize: "13px", fontWeight: "600", cursor: "pointer",
   },
   btnClear: {
     padding: "5px 14px", borderRadius: "20px",
-    fontSize: "13px", cursor: "pointer",
+    fontSize: "12px", lineHeight: "16px", cursor: "pointer",
   },
   slidersGroup: {
     display: "flex", alignItems: "center", justifyContent: "center",
@@ -98,18 +87,24 @@ const STYLES = {
   },
   sliderRow: {
     display: "flex", alignItems: "center", justifyContent: "center",
-    gap: "8px", fontSize: "13px", flex: "1 1 240px", maxWidth: "100%",
+    gap: "8px", fontSize: "13px", maxWidth: "100%",
   },
-  slider: { flex: "1 1 120px", maxWidth: "180px", minWidth: 0, cursor: "pointer" },
+  slider: { width: "160px", maxWidth: "100%", minWidth: 0, flexShrink: 1, cursor: "pointer" },
   sliderValue: { minWidth: "52px", whiteSpace: "nowrap" },
   infoBox: {
-    display: "flex", flexDirection: "column", alignItems: "center", gap: "2px",
+    display: "flex", flexDirection: "column", alignItems: "center",
+    gap: "4px", maxWidth: "100%",
   },
   infoLine: {
     fontSize: "14px", lineHeight: "20px",
     minHeight: "20px", textAlign: "center",
   },
-  gridOuter: { width: "100%", overflow: "hidden" },
+  selectLine: {
+    fontSize: "14px", lineHeight: "20px", minHeight: "30px",
+    display: "flex", alignItems: "center", justifyContent: "center",
+    flexWrap: "wrap", gap: "8px", textAlign: "center",
+  },
+  gridOuter: { position: "relative", width: "100%", overflow: "visible" },
   gridScaledBox: { position: "relative", margin: "0 auto" },
   vizContainer: {
     position: "absolute", top: 0, left: 0, display: "block",
@@ -117,6 +112,11 @@ const STYLES = {
   },
   canvas: { position: "absolute", top: 0, left: 0, display: "block" },
   svg:    { position: "absolute", top: 0, left: 0, background: "transparent", overflow: "visible", pointerEvents: "none" },
+  tooltip: {
+    position: "absolute", top: 0, left: 0, padding: "6px 10px",
+    borderRadius: "8px", fontSize: "12px", lineHeight: "16px",
+    pointerEvents: "none", zIndex: 10, maxWidth: "240px",
+  },
   zoomHint: { fontSize: "12px", textAlign: "center" },
 };
 
@@ -192,7 +192,22 @@ function getCellSize(n) {
 
 // Compute the square container, canvas, and SVG size in pixels.
 function getCanvasSize(n, cell) {
-  return Math.max(MIN_SIZE, GUTTER + cell * n + 46);
+  return Math.max(MIN_SIZE, GUTTER + cell * n + 50);
+}
+
+
+// Return n / 2 when labels have equal right ("r*") and left ("l*") halves.
+function getHemisphereSplit(labels) {
+  const n = labels.length;
+  if (n === 0 || n % 2 !== 0) return null;
+  const half = n / 2;
+  for (let i = 0; i < half; i++) {
+    if (typeof labels[i] !== "string" || !labels[i].startsWith("r")) return null;
+  }
+  for (let i = half; i < n; i++) {
+    if (typeof labels[i] !== "string" || !labels[i].startsWith("l")) return null;
+  }
+  return half;
 }
 
 
@@ -212,31 +227,34 @@ function getTractRange(labels, matrix) {
 }
 
 
+// Describe a cell's value in plain words for the hover line and tooltip.
+function getCellValueText(row, col, value, mode, tractMin, tractMax) {
+  if (value === 0) return "no connection";
+
+  if (mode === "tracts") {
+    const t = value.toFixed(1);
+    if (value < tractMin || value > tractMax) {
+      return `tract ${t} mm, outside the slider range`;
+    }
+    return `tract ${t} mm`;
+  }
+
+  const weight = value.toPrecision(3);
+  if (row === col) {
+    return `self connection, weight ${weight}, not drawn in the chord view`;
+  }
+  return `weight ${weight}`;
+}
+
+
 // Build the hover info text for a matrix cell, or return the default prompt.
 function getHoverText(hover, mode, labels, matrix, tractMin, tractMax) {
   if (!hover || hover.row >= labels.length || hover.col >= labels.length) {
     return DEFAULT_HOVER_INFO;
   }
   const { row, col } = hover;
-  const rowName = labels[row];
-  const colName = labels[col];
-  const value = matrix[row][col];
-
-  if (value === 0) return `row ${rowName}, column ${colName}, no connection`;
-
-  if (mode === "tracts") {
-    const t = value.toFixed(1);
-    if (value < tractMin || value > tractMax) {
-      return `row ${rowName}, column ${colName}, tract ${t} mm, outside the slider range`;
-    }
-    return `row ${rowName}, column ${colName}, tract ${t} mm`;
-  }
-
-  const weight = value.toPrecision(3);
-  if (row === col) {
-    return `row ${rowName}, column ${colName}, self connection, weight ${weight}, not drawn in the chord view`;
-  }
-  return `row ${rowName}, column ${colName}, weight ${weight}`;
+  const valueText = getCellValueText(row, col, matrix[row][col], mode, tractMin, tractMax);
+  return `row ${labels[row]}, column ${labels[col]}, ${valueText}`;
 }
 
 
@@ -285,7 +303,24 @@ function getLabelColor(index, selected, outSet, inSet, palette) {
 }
 
 
-// Draw the adjacency matrix and its outer border onto the canvas.
+// Trace a rounded rectangle path on a 2D canvas context.
+function roundedRectPath(ctx, x, y, width, height, radius) {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.arcTo(x + width, y, x + width, y + r, r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.arcTo(x + width, y + height, x + width - r, y + height, r);
+  ctx.lineTo(x + r, y + height);
+  ctx.arcTo(x, y + height, x, y + height - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
+
+// Draw the rounded grid panel, matrix tiles, and outer border onto the canvas.
 function drawMatrix(canvas, matrix, n, max, mode, tractMin, tractMax, size, selected, palette) {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = size * dpr;
@@ -300,33 +335,44 @@ function drawMatrix(canvas, matrix, n, max, mode, tractMin, tractMax, size, sele
   if (n <= 0) return;
 
   const cell = getCellSize(n);
+  const gridSize = n * cell;
+  const tile = cell >= 8 ? cell - 1 : cell;
+
+  roundedRectPath(ctx, GUTTER, GUTTER, gridSize, gridSize, 6);
+  ctx.fillStyle = palette.zeroCell;
+  ctx.fill();
+
+  ctx.save();
+  roundedRectPath(ctx, GUTTER, GUTTER, gridSize, gridSize, 6);
+  ctx.clip();
+
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
       const val = matrix[i][j];
       const outsideRange = mode === "tracts" && (val < tractMin || val > tractMax);
+      if (val === 0 || outsideRange) continue;
       const dimmed = selected !== null && i !== selected && j !== selected;
-      if (val === 0 || outsideRange) {
-        ctx.fillStyle = palette.zeroCell;
-      } else {
-        const base = cellColor(val, max, palette);
-        ctx.fillStyle = dimmed ? dimColor(base, palette) : base;
-      }
-      ctx.fillRect(GUTTER + j * cell, GUTTER + i * cell, cell, cell);
+      const base = cellColor(val, max, palette);
+      ctx.fillStyle = dimmed ? dimColor(base, palette) : base;
+      ctx.fillRect(GUTTER + j * cell, GUTTER + i * cell, tile, tile);
     }
   }
 
-  const gridSize = n * cell;
+  ctx.restore();
+
+  roundedRectPath(ctx, GUTTER, GUTTER, gridSize, gridSize, 6);
   ctx.strokeStyle = palette.gridBorder;
   ctx.lineWidth = 1;
-  ctx.strokeRect(GUTTER, GUTTER, gridSize, gridSize);
+  ctx.stroke();
 }
 
 
-// Render row and column region labels when cells are at least 6 pixels wide.
-function renderAxisLabels(labels, cell, hover, selected, outSet, inSet, onSelect, palette) {
+// Render row and column region labels, skipping every second label when scaled cells are small.
+function renderAxisLabels(labels, cell, scale, hover, selected, outSet, inSet, onSelect, palette) {
   if (cell < 6) return null;
+  const step = cell * scale < 8 ? 2 : 1;
   const labelStyle = {
-    fontSize: 10,
+    fontSize: 12,
     fontFamily: "Arial",
     pointerEvents: "auto",
     cursor: "pointer",
@@ -334,6 +380,7 @@ function renderAxisLabels(labels, cell, hover, selected, outSet, inSet, onSelect
   return (
     <g>
       {labels.map((label, i) => {
+        if (i % step !== 0) return null;
         const y = GUTTER + i * cell + cell / 2;
         const fontWeight = (hover && hover.row === i) || selected === i ? 700 : 400;
         const fill = getLabelColor(i, selected, outSet, inSet, palette);
@@ -357,6 +404,7 @@ function renderAxisLabels(labels, cell, hover, selected, outSet, inSet, onSelect
         );
       })}
       {labels.map((label, j) => {
+        if (j % step !== 0) return null;
         const x = GUTTER + j * cell + cell / 2;
         const y = GUTTER - 4;
         const fontWeight = (hover && hover.col === j) || selected === j ? 700 : 400;
@@ -381,6 +429,66 @@ function renderAxisLabels(labels, cell, hover, selected, outSet, inSet, onSelect
           </text>
         );
       })}
+    </g>
+  );
+}
+
+
+// Draw hemisphere captions and split divider lines when the labels split cleanly into two halves.
+function renderHemispheres(split, n, cell, palette) {
+  if (split === null || cell <= 0 || n <= 0) return null;
+  const gridSize = n * cell;
+  const splitPx = GUTTER + split * cell;
+  const firstCenter = GUTTER + (split * cell) / 2;
+  const secondCenter = splitPx + ((n - split) * cell) / 2;
+  const captionProps = {
+    textAnchor: "middle",
+    dominantBaseline: "central",
+    fontSize: 13,
+    fontWeight: 600,
+    fill: palette.mutedText,
+    fontFamily: "Arial",
+  };
+  return (
+    <g>
+      <text x={firstCenter} y={16} {...captionProps}>
+        Right hemisphere
+      </text>
+      <text x={secondCenter} y={16} {...captionProps}>
+        Left hemisphere
+      </text>
+      <text
+        x={16}
+        y={firstCenter}
+        transform={`rotate(-90, 16, ${firstCenter})`}
+        {...captionProps}
+      >
+        Right hemisphere
+      </text>
+      <text
+        x={16}
+        y={secondCenter}
+        transform={`rotate(-90, 16, ${secondCenter})`}
+        {...captionProps}
+      >
+        Left hemisphere
+      </text>
+      <line
+        x1={splitPx}
+        y1={GUTTER}
+        x2={splitPx}
+        y2={GUTTER + gridSize}
+        stroke={palette.mutedText}
+        strokeWidth={1.5}
+      />
+      <line
+        x1={GUTTER}
+        y1={splitPx}
+        x2={GUTTER + gridSize}
+        y2={splitPx}
+        stroke={palette.mutedText}
+        strokeWidth={1.5}
+      />
     </g>
   );
 }
@@ -521,12 +629,58 @@ function renderLegend(gridSize, max, mode, size, palette) {
 }
 
 
+// Render a floating card near the pointer with row, column, and value lines.
+function HoverTooltip({ hover, pointer, mode, labels, matrix, tractMin, tractMax, dark, palette }) {
+  const tipRef = React.useRef(null);
+  const valid = Boolean(hover && pointer && hover.row < labels.length && hover.col < labels.length);
+  const valueText = valid
+    ? getCellValueText(hover.row, hover.col, matrix[hover.row][hover.col], mode, tractMin, tractMax)
+    : "";
+
+  React.useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (!el || !valid) return;
+    const tipW = el.offsetWidth;
+    const tipH = el.offsetHeight;
+    let left = pointer.x + 14;
+    let top = pointer.y + 14;
+    if (left + tipW > pointer.wrapW) left = pointer.x - 14 - tipW;
+    if (top + tipH > pointer.wrapH) top = pointer.y - 14 - tipH;
+    el.style.left = Math.max(0, left) + "px";
+    el.style.top = Math.max(0, top) + "px";
+  }, [valid, pointer, hover, valueText]);
+
+  if (!valid) return null;
+
+  const shadow = dark
+    ? "0 4px 12px rgba(0, 0, 0, 0.45)"
+    : "0 2px 8px rgba(0, 0, 0, 0.14)";
+
+  return (
+    <div
+      ref={tipRef}
+      style={{
+        ...STYLES.tooltip,
+        background: palette.tooltipBg,
+        color: palette.text,
+        boxShadow: shadow,
+      }}
+    >
+      <div>Row {labels[hover.row]}</div>
+      <div>Column {labels[hover.col]}</div>
+      <div>{valueText}</div>
+    </div>
+  );
+}
+
+
 export default function ConnectivityMatrix({ connectivity }) {
   const canvasRef = React.useRef(null);
   const wrapRef = React.useRef(null);
   const [wrapWidth, setWrapWidth] = React.useState(0);
   const [mode, setMode] = React.useState("weights");
   const [hover, setHover] = React.useState(null);
+  const [pointer, setPointer] = React.useState(null);
   const [selected, setSelected] = React.useState(null);
 
   const dark = useDarkMode();
@@ -539,6 +693,10 @@ export default function ConnectivityMatrix({ connectivity }) {
   const gridSize = n * cell;
   const size = getCanvasSize(n, cell);
   const scale = wrapWidth > 0 ? Math.min(1, wrapWidth / size) : 1;
+
+  const hemisphereSplit = React.useMemo(() => {
+    return getHemisphereSplit(labels);
+  }, [labels]);
 
   const tractRange = React.useMemo(() => {
     return getTractRange(labels, connectivity.tract_lengths);
@@ -566,6 +724,7 @@ export default function ConnectivityMatrix({ connectivity }) {
 
   React.useEffect(() => {
     setHover(null);
+    setPointer(null);
     setSelected(null);
   }, [mode, matrix, n]);
 
@@ -598,12 +757,25 @@ export default function ConnectivityMatrix({ connectivity }) {
     return { row, col };
   }
 
+  // Compute pointer coordinates relative to the outer grid wrapper.
+  function pointerFromEvent(event) {
+    const wrapEl = wrapRef.current;
+    if (!wrapEl) return null;
+    const rect = wrapEl.getBoundingClientRect();
+    return {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+      wrapW: rect.width,
+      wrapH: rect.height,
+    };
+  }
+
   // Toggle selection for a region index; clicking the selected region clears it.
   function toggleRegion(index) {
     setSelected(prev => (prev === index ? null : index));
   }
 
-  // Update hover state when the pointer moves to a different cell.
+  // Update hover state and tooltip pointer coordinates on mouse move.
   function handleMouseMove(event) {
     const next = cellFromMouse(event, event.currentTarget);
     setHover(prev => {
@@ -611,11 +783,13 @@ export default function ConnectivityMatrix({ connectivity }) {
       if (prev && next && prev.row === next.row && prev.col === next.col) return prev;
       return next;
     });
+    setPointer(next ? pointerFromEvent(event) : null);
   }
 
-  // Clear hover state when the pointer leaves vizContainer.
+  // Clear hover state and tooltip when the pointer leaves vizContainer.
   function handleMouseLeave() {
     setHover(null);
+    setPointer(null);
   }
 
   // Select the row region when clicking/tapping a grid cell and set hover for touch screens.
@@ -623,6 +797,7 @@ export default function ConnectivityMatrix({ connectivity }) {
     const hit = cellFromMouse(event, event.currentTarget);
     if (hit) {
       setHover(prev => (prev && prev.row === hit.row && prev.col === hit.col ? prev : hit));
+      setPointer(pointerFromEvent(event));
       toggleRegion(hit.row);
     }
   }
@@ -641,72 +816,66 @@ export default function ConnectivityMatrix({ connectivity }) {
   const btnActiveStyle = {
     ...btnInactiveStyle,
     background: palette.accent,
-    color: palette.buttonBg,
+    color: "white",
   };
 
   return (
     <div style={{ ...STYLES.root, background: palette.rootBg, color: palette.text }}>
-      <div style={STYLES.toolbar}>
-        <div style={STYLES.leftControls}>
-          {/* Mode toggle */}
-          <div style={STYLES.modeGroup}>
-            <button
-              style={{
-                ...(mode === "weights" ? btnActiveStyle : btnInactiveStyle),
-                ...STYLES.btnLeft,
-              }}
-              onClick={() => setMode("weights")}>Weights</button>
-            <button
-              style={{
-                ...(mode === "tracts" ? btnActiveStyle : btnInactiveStyle),
-                ...STYLES.btnRight,
-              }}
-              onClick={() => setMode("tracts")}>Tract Lengths</button>
-          </div>
-          <button
-            style={{
-              ...STYLES.btnClear,
-              border: `1.5px solid ${palette.clear}`,
-              background: palette.buttonBg,
-              color: palette.clear,
-              visibility: selected === null ? "hidden" : "visible",
-            }}
-            onClick={() => setSelected(null)}>
-            ✕ Clear</button>
-        </div>
+      {/* Row 1: Mode toggle buttons */}
+      <div style={STYLES.modeRow}>
+        <button
+          style={mode === "weights" ? btnActiveStyle : btnInactiveStyle}
+          onClick={() => setMode("weights")}>Weights</button>
+        <button
+          style={mode === "tracts" ? btnActiveStyle : btnInactiveStyle}
+          onClick={() => setMode("tracts")}>Tract Lengths</button>
+      </div>
 
-        {/* Tract length range sliders — kept in layout in weights mode to avoid jumps */}
-        <div style={{ ...STYLES.slidersGroup, visibility: mode === "tracts" ? "visible" : "hidden" }}>
-          <div style={{ ...STYLES.sliderRow, color: palette.text }}>
-            <span style={{ whiteSpace: "nowrap" }}>Min tract:</span>
-            <input type="range" style={STYLES.slider}
-              min={tractRange[0]} max={tractRange[1]} step={1}
-              value={tractMin}
-              onChange={e => {
-                const v = Number(e.target.value);
-                setTractMin(v);
-                if (v > tractMax) setTractMax(v);
-              }} />
-            <span style={STYLES.sliderValue}>{tractMin} mm</span>
-          </div>
-          <div style={{ ...STYLES.sliderRow, color: palette.text }}>
-            <span style={{ whiteSpace: "nowrap" }}>Max tract:</span>
-            <input type="range" style={STYLES.slider}
-              min={tractRange[0]} max={tractRange[1]} step={1}
-              value={tractMax}
-              onChange={e => {
-                const v = Number(e.target.value);
-                setTractMax(v);
-                if (v < tractMin) setTractMin(v);
-              }} />
-            <span style={STYLES.sliderValue}>{tractMax} mm</span>
-          </div>
+      {/* Row 2: Tract length range sliders — kept in layout in weights mode to avoid jumps */}
+      <div style={{ ...STYLES.slidersGroup, visibility: mode === "tracts" ? "visible" : "hidden" }}>
+        <div style={{ ...STYLES.sliderRow, color: palette.text }}>
+          <span style={{ whiteSpace: "nowrap" }}>Min tract:</span>
+          <input type="range" style={STYLES.slider}
+            min={tractRange[0]} max={tractRange[1]} step={1}
+            value={tractMin}
+            onChange={e => {
+              const v = Number(e.target.value);
+              setTractMin(v);
+              if (v > tractMax) setTractMax(v);
+            }} />
+          <span style={STYLES.sliderValue}>{tractMin} mm</span>
+        </div>
+        <div style={{ ...STYLES.sliderRow, color: palette.text }}>
+          <span style={{ whiteSpace: "nowrap" }}>Max tract:</span>
+          <input type="range" style={STYLES.slider}
+            min={tractRange[0]} max={tractRange[1]} step={1}
+            value={tractMax}
+            onChange={e => {
+              const v = Number(e.target.value);
+              setTractMax(v);
+              if (v < tractMin) setTractMin(v);
+            }} />
+          <span style={STYLES.sliderValue}>{tractMax} mm</span>
         </div>
       </div>
 
+      {/* Rows 3 & 4: Hover info line and selection info line with Clear pill */}
       <div style={STYLES.infoBox}>
         <div style={{ ...STYLES.infoLine, fontWeight: 600, color: palette.text }}>{hoverText}</div>
-        <div style={{ ...STYLES.infoLine, color: palette.mutedText }}>{selectText}</div>
+        <div style={{ ...STYLES.selectLine, color: palette.mutedText }}>
+          <span>{selectText}</span>
+          {selected !== null && (
+            <button
+              style={{
+                ...STYLES.btnClear,
+                border: `1.5px solid ${palette.clear}`,
+                background: palette.buttonBg,
+                color: palette.clear,
+              }}
+              onClick={() => setSelected(null)}>
+              ✕ Clear</button>
+          )}
+        </div>
       </div>
 
       <div ref={wrapRef} style={STYLES.gridOuter}>
@@ -729,13 +898,25 @@ export default function ConnectivityMatrix({ connectivity }) {
               style={STYLES.canvas}
             />
             <svg width={size} height={size} style={STYLES.svg}>
-              {renderAxisLabels(labels, cell, hover, selected, selectionInfo.outSet, selectionInfo.inSet, toggleRegion, palette)}
+              {renderHemispheres(hemisphereSplit, n, cell, palette)}
+              {renderAxisLabels(labels, cell, scale, hover, selected, selectionInfo.outSet, selectionInfo.inSet, toggleRegion, palette)}
               {renderSelectionRects(selected, n, cell, palette)}
               {renderHover(hover, n, cell, palette)}
               {renderLegend(gridSize, max, mode, size, palette)}
             </svg>
           </div>
         </div>
+        <HoverTooltip
+          hover={hover}
+          pointer={pointer}
+          mode={mode}
+          labels={labels}
+          matrix={matrix}
+          tractMin={tractMin}
+          tractMax={tractMax}
+          dark={dark}
+          palette={palette}
+        />
       </div>
 
       {scale < 0.7 && (
