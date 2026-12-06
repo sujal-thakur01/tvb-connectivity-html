@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light" />
+  <meta name="color-scheme" content="light dark" />
   <title>TVB Connectivity</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
+<body class="chordPage">
   <header class="pageHeader">
     <h1>TVB Connectivity</h1>
     <p class="subtitle">Region to region connections of a TVB connectome, shown as a chord diagram or as a matrix.</p>
@@ -17,7 +17,9 @@
     </nav>
   </header>
   <main class="pageMain">
-    <div id="root"></div>
+    <div class="fitBox">
+      <div id="root"></div>
+    </div>
   </main>
   <footer class="pageFooter">
     <a href="https://github.com/sujal-thakur01/tvb-connectivity-html">Source on GitHub</a>
@@ -26,6 +28,28 @@
   <script src="dist/connectivity.js"></script>
   <script>
     TVBConnectivity.mount(document.getElementById("root"), { connectivity: window.TVB_CONNECTIVITY });
+  </script>
+  <script>
+    (function () {
+      var fitBox = document.querySelector(".fitBox");
+      var root = document.getElementById("root");
+
+      /* Scale #root down to fit fitBox and update fitBox height to match */
+      function fit() {
+        var scale = Math.min(1, fitBox.clientWidth / 824);
+        root.style.transform = "scale(" + scale + ")";
+        fitBox.style.height = (root.offsetHeight * scale) + "px";
+      }
+
+      fit();
+      window.addEventListener("load", fit);
+      window.addEventListener("resize", fit);
+      if (typeof ResizeObserver !== "undefined") {
+        var observer = new ResizeObserver(fit);
+        observer.observe(fitBox);
+        observer.observe(root);
+      }
+    })();
   </script>
 </body>
 </html>
