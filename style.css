@@ -14,7 +14,7 @@
 /* Dark theme colour overrides */
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #14171c;
+    --bg: #151515;
     --text: #e6e8eb;
     --muted: #9aa3ad;
     --footer-text: #9aa3ad;
@@ -125,8 +125,8 @@ body {
 @media (prefers-color-scheme: dark) {
   .chordPage #root > div {
     filter: invert(1) hue-rotate(180deg);
-    background-color: #e4e0da !important;
-    border-color: #d2ccc4 !important;
+    background-color: #e1e1e1 !important;
+    border-color: #cccccc !important;
     box-shadow: none;
   }
 }
