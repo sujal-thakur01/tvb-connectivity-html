@@ -29,9 +29,6 @@ const LIGHT = {
   strokeOutgoing: "rgba(231, 76, 60, 0.85)",
   strokeIncoming: "rgba(46, 204, 113, 0.85)",
   legendText: "#555",
-  rampLow: [207, 226, 245],  // #cfe2f5
-  rampMid: [74, 144, 217],   // #4a90d9
-  rampHigh: [18, 41, 74],    // #12294a
 };
 
 const DARK = {
@@ -55,9 +52,37 @@ const DARK = {
   strokeOutgoing: "#ff7b6b",
   strokeIncoming: "#4ade80",
   legendText: "#a0a0a0",
-  rampLow: [38, 70, 112],
-  rampMid: [74, 144, 217],
-  rampHigh: [214, 232, 252],
+};
+
+// Turbo sampled at 11 even points from matplotlib, Viridis anchors as in tvb-root repr_html plots.py.
+const THEMES = {
+  blue: {
+    label: "Blue",
+    light: [[207, 226, 245], [74, 144, 217], [18, 41, 74]],
+    dark: [[38, 70, 112], [74, 144, 217], [214, 232, 252]],
+  },
+  turbo: {
+    label: "Turbo",
+    light: [
+      [48, 18, 59], [69, 89, 203], [62, 155, 254], [25, 213, 205], [70, 248, 132], [164, 252, 60],
+      [225, 221, 55], [254, 164, 49], [240, 91, 18], [195, 37, 3], [122, 4, 3],
+    ],
+    dark: [
+      [48, 18, 59], [69, 89, 203], [62, 155, 254], [25, 213, 205], [70, 248, 132], [164, 252, 60],
+      [225, 221, 55], [254, 164, 49], [240, 91, 18], [195, 37, 3], [122, 4, 3],
+    ],
+  },
+  viridis: {
+    label: "Viridis",
+    light: [
+      [68, 1, 84], [72, 35, 116], [64, 67, 135], [52, 94, 141], [41, 120, 142], [32, 144, 140],
+      [34, 167, 132], [68, 190, 112], [121, 209, 81], [189, 222, 38], [253, 231, 37],
+    ],
+    dark: [
+      [68, 1, 84], [72, 35, 116], [64, 67, 135], [52, 94, 141], [41, 120, 142], [32, 144, 140],
+      [34, 167, 132], [68, 190, 112], [121, 209, 81], [189, 222, 38], [253, 231, 37],
+    ],
+  },
 };
 
 const DEFAULT_HOVER_INFO  = "Hover a cell to read its value.";
@@ -150,15 +175,23 @@ function blendRgb(a, b, f) {
 }
 
 
-// Map a matrix value to its fill color using the palette's 3-stop ramp.
-function cellColor(value, max, palette) {
+// Blend evenly spaced [r, g, b] stops at fraction p in [0, 1].
+function rampColor(stops, p) {
+  if (p <= 0) return blendRgb(stops[0], stops[0], 0);
+  const last = stops.length - 1;
+  if (p >= 1) return blendRgb(stops[last], stops[last], 0);
+  const scaled = p * last;
+  const idx = Math.min(Math.floor(scaled), last - 1);
+  return blendRgb(stops[idx], stops[idx + 1], scaled - idx);
+}
+
+
+// Map a matrix value to its fill color using the given colour stops.
+function cellColor(value, max, palette, stops) {
   if (value === 0) return palette.zeroCell;
   const t = max > 0 ? value / max : 0;
   const p = 0.15 + 0.85 * t;
-  if (p <= 0.5) {
-    return blendRgb(palette.rampLow, palette.rampMid, p / 0.5);
-  }
-  return blendRgb(palette.rampMid, palette.rampHigh, (p - 0.5) / 0.5);
+  return rampColor(stops, p);
 }
 
 
@@ -321,7 +354,7 @@ function roundedRectPath(ctx, x, y, width, height, radius) {
 
 
 // Draw the rounded grid panel, matrix tiles, and outer border onto the canvas.
-function drawMatrix(canvas, matrix, n, max, mode, tractMin, tractMax, size, selected, palette) {
+function drawMatrix(canvas, matrix, n, max, mode, tractMin, tractMax, size, selected, palette, stops) {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = size * dpr;
   canvas.height = size * dpr;
@@ -352,7 +385,7 @@ function drawMatrix(canvas, matrix, n, max, mode, tractMin, tractMax, size, sele
       const outsideRange = mode === "tracts" && (val < tractMin || val > tractMax);
       if (val === 0 || outsideRange) continue;
       const dimmed = selected !== null && i !== selected && j !== selected;
-      const base = cellColor(val, max, palette);
+      const base = cellColor(val, max, palette, stops);
       ctx.fillStyle = dimmed ? dimColor(base, palette) : base;
       ctx.fillRect(GUTTER + j * cell, GUTTER + i * cell, tile, tile);
     }
@@ -569,7 +602,7 @@ function renderHover(hover, n, cell, palette) {
 
 
 // Render the centred colour legend bar with title and min/max labels below the grid.
-function renderLegend(gridSize, max, mode, size, palette) {
+function renderLegend(gridSize, max, mode, size, palette, stops) {
   const rawX = GUTTER + (gridSize - LEGEND_WIDTH) / 2;
   const legendX = Math.max(4, Math.min(rawX, size - LEGEND_WIDTH - 4));
   const legendY = Math.min(GUTTER + gridSize + 20, size - LEGEND_HEIGHT - 16);
@@ -582,7 +615,7 @@ function renderLegend(gridSize, max, mode, size, palette) {
   const steps = [];
   for (let k = 0; k < LEGEND_STEPS; k++) {
     const t = k / (LEGEND_STEPS - 1);
-    const fill = max > 0 ? cellColor(t, 1, palette) : palette.zeroCell;
+    const fill = max > 0 ? cellColor(t, 1, palette, stops) : palette.zeroCell;
     steps.push(
       <rect
         key={k}
@@ -682,9 +715,11 @@ export default function ConnectivityMatrix({ connectivity }) {
   const [hover, setHover] = React.useState(null);
   const [pointer, setPointer] = React.useState(null);
   const [selected, setSelected] = React.useState(null);
+  const [theme, setTheme] = React.useState("blue");
 
   const dark = useDarkMode();
   const palette = dark ? DARK : LIGHT;
+  const stops = dark ? THEMES[theme].dark : THEMES[theme].light;
 
   const labels = connectivity.region_labels;
   const matrix = mode === "weights" ? connectivity.weights : connectivity.tract_lengths;
@@ -738,9 +773,9 @@ export default function ConnectivityMatrix({ connectivity }) {
 
   React.useEffect(() => {
     if (canvasRef.current) {
-      drawMatrix(canvasRef.current, matrix, n, max, mode, tractMin, tractMax, size, selected, palette);
+      drawMatrix(canvasRef.current, matrix, n, max, mode, tractMin, tractMax, size, selected, palette, stops);
     }
-  }, [matrix, n, max, mode, tractMin, tractMax, size, selected, dark]);
+  }, [matrix, n, max, mode, tractMin, tractMax, size, selected, dark, theme]);
 
   // Map mouse coordinates inside vizContainer to { row, col }, or null if outside the grid.
   function cellFromMouse(event, containerElement) {
@@ -829,6 +864,29 @@ export default function ConnectivityMatrix({ connectivity }) {
         <button
           style={mode === "tracts" ? btnActiveStyle : btnInactiveStyle}
           onClick={() => setMode("tracts")}>Tract Lengths</button>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "13px", color: palette.text }}>
+          Colours
+          <select
+            value={theme}
+            onChange={e => setTheme(e.target.value)}
+            style={{
+              color: palette.text,
+              background: palette.buttonBg,
+              border: `2px solid ${palette.accent}`,
+              borderRadius: "20px",
+              fontSize: "13px",
+              padding: "5px 10px",
+              cursor: "pointer",
+              colorScheme: dark ? "dark" : "light",
+            }}
+          >
+            {Object.entries(THEMES).map(([key, item]) => (
+              <option key={key} value={key} style={{ color: palette.text, background: palette.buttonBg }}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {/* Row 2: Tract length range sliders — kept in layout in weights mode to avoid jumps */}
@@ -902,7 +960,7 @@ export default function ConnectivityMatrix({ connectivity }) {
               {renderAxisLabels(labels, cell, scale, hover, selected, selectionInfo.outSet, selectionInfo.inSet, toggleRegion, palette)}
               {renderSelectionRects(selected, n, cell, palette)}
               {renderHover(hover, n, cell, palette)}
-              {renderLegend(gridSize, max, mode, size, palette)}
+              {renderLegend(gridSize, max, mode, size, palette, stops)}
             </svg>
           </div>
         </div>
