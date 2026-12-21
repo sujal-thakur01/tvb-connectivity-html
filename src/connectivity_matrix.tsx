@@ -24,10 +24,10 @@ const LIGHT = {
   hoverOutlineInner: "#12294a",
   labelDefault: "#333333",
   labelSelected: "#f39c12",
-  labelOutgoing: "#e74c3c",
-  labelIncoming: "#27ae60",
-  strokeOutgoing: "rgba(231, 76, 60, 0.85)",
-  strokeIncoming: "rgba(46, 204, 113, 0.85)",
+  labelReceivesFrom: "#e74c3c",
+  labelSendsTo: "#27ae60",
+  strokeRow: "rgba(231, 76, 60, 0.85)",
+  strokeColumn: "rgba(46, 204, 113, 0.85)",
   legendText: "#555",
 };
 
@@ -47,14 +47,23 @@ const DARK = {
   hoverOutlineInner: "#ffffff",
   labelDefault: "#d0d0d0",
   labelSelected: "#f39c12",
-  labelOutgoing: "#ff7b6b",
-  labelIncoming: "#4ade80",
-  strokeOutgoing: "#ff7b6b",
-  strokeIncoming: "#4ade80",
+  labelReceivesFrom: "#ff7b6b",
+  labelSendsTo: "#4ade80",
+  strokeRow: "#ff7b6b",
+  strokeColumn: "#4ade80",
   legendText: "#a0a0a0",
 };
 
 // Turbo sampled at 11 even points from matplotlib, Viridis anchors as in tvb-root repr_html plots.py.
+const TURBO_STOPS = [
+  [48, 18, 59], [69, 89, 203], [62, 155, 254], [25, 213, 205], [70, 248, 132], [164, 252, 60],
+  [225, 221, 55], [254, 164, 49], [240, 91, 18], [195, 37, 3], [122, 4, 3],
+];
+const VIRIDIS_STOPS = [
+  [68, 1, 84], [72, 35, 116], [64, 67, 135], [52, 94, 141], [41, 120, 142], [32, 144, 140],
+  [34, 167, 132], [68, 190, 112], [121, 209, 81], [189, 222, 38], [253, 231, 37],
+];
+
 const THEMES = {
   blue: {
     label: "Blue",
@@ -63,25 +72,13 @@ const THEMES = {
   },
   turbo: {
     label: "Turbo",
-    light: [
-      [48, 18, 59], [69, 89, 203], [62, 155, 254], [25, 213, 205], [70, 248, 132], [164, 252, 60],
-      [225, 221, 55], [254, 164, 49], [240, 91, 18], [195, 37, 3], [122, 4, 3],
-    ],
-    dark: [
-      [48, 18, 59], [69, 89, 203], [62, 155, 254], [25, 213, 205], [70, 248, 132], [164, 252, 60],
-      [225, 221, 55], [254, 164, 49], [240, 91, 18], [195, 37, 3], [122, 4, 3],
-    ],
+    light: TURBO_STOPS,
+    dark: TURBO_STOPS,
   },
   viridis: {
     label: "Viridis",
-    light: [
-      [68, 1, 84], [72, 35, 116], [64, 67, 135], [52, 94, 141], [41, 120, 142], [32, 144, 140],
-      [34, 167, 132], [68, 190, 112], [121, 209, 81], [189, 222, 38], [253, 231, 37],
-    ],
-    dark: [
-      [68, 1, 84], [72, 35, 116], [64, 67, 135], [52, 94, 141], [41, 120, 142], [32, 144, 140],
-      [34, 167, 132], [68, 190, 112], [121, 209, 81], [189, 222, 38], [253, 231, 37],
-    ],
+    light: VIRIDIS_STOPS,
+    dark: VIRIDIS_STOPS,
   },
 };
 
@@ -177,9 +174,8 @@ function blendRgb(a, b, f) {
 
 // Blend evenly spaced [r, g, b] stops at fraction p in [0, 1].
 function rampColor(stops, p) {
-  if (p <= 0) return blendRgb(stops[0], stops[0], 0);
   const last = stops.length - 1;
-  if (p >= 1) return blendRgb(stops[last], stops[last], 0);
+  p = Math.min(1, Math.max(0, p));
   const scaled = p * last;
   const idx = Math.min(Math.floor(scaled), last - 1);
   return blendRgb(stops[idx], stops[idx + 1], scaled - idx);
@@ -299,39 +295,39 @@ function isActiveCell(i, j, val, mode, tractMin, tractMax) {
 }
 
 
-// Compute outgoing/incoming counts and connected region indices for selected region r.
+// Count the regions the selected region r receives from (its row) and sends to (its column).
 function getSelectionInfo(r, matrix, n, mode, tractMin, tractMax) {
-  const outSet = new Set();
-  const inSet = new Set();
+  const fromSet = new Set();
+  const toSet = new Set();
   if (r === null || r < 0 || r >= n) {
-    return { outgoing: 0, incoming: 0, outSet, inSet };
+    return { receivesFrom: 0, sendsTo: 0, fromSet, toSet };
   }
   for (let j = 0; j < n; j++) {
     if (isActiveCell(r, j, matrix[r][j], mode, tractMin, tractMax)) {
-      outSet.add(j);
+      fromSet.add(j);
     }
   }
   for (let i = 0; i < n; i++) {
     if (isActiveCell(i, r, matrix[i][r], mode, tractMin, tractMax)) {
-      inSet.add(i);
+      toSet.add(i);
     }
   }
-  return { outgoing: outSet.size, incoming: inSet.size, outSet, inSet };
+  return { receivesFrom: fromSet.size, sendsTo: toSet.size, fromSet, toSet };
 }
 
 
 // Build the info text shown when a region is selected and no cell is hovered.
-function getSelectionText(name, outgoing, incoming) {
-  return `${name} — ${outgoing} outgoing (red), ${incoming} incoming (green)`;
+function getSelectionText(name, receivesFrom, sendsTo) {
+  return `${name}: receives from ${receivesFrom} (red row), sends to ${sendsTo} (green column)`;
 }
 
 
 // Pick the axis label colour for a region index based on the current selection.
-function getLabelColor(index, selected, outSet, inSet, palette) {
+function getLabelColor(index, selected, fromSet, toSet, palette) {
   if (selected === null) return palette.labelDefault;
   if (index === selected) return palette.labelSelected;
-  if (outSet.has(index)) return palette.labelOutgoing;
-  if (inSet.has(index)) return palette.labelIncoming;
+  if (fromSet.has(index)) return palette.labelReceivesFrom;
+  if (toSet.has(index)) return palette.labelSendsTo;
   return palette.labelDefault;
 }
 
@@ -401,7 +397,7 @@ function drawMatrix(canvas, matrix, n, max, mode, tractMin, tractMax, size, sele
 
 
 // Render row and column region labels, skipping every second label when scaled cells are small.
-function renderAxisLabels(labels, cell, scale, hover, selected, outSet, inSet, onSelect, palette) {
+function renderAxisLabels(labels, cell, scale, hover, selected, fromSet, toSet, onSelect, palette) {
   if (cell < 6) return null;
   const step = cell * scale < 8 ? 2 : 1;
   const labelStyle = {
@@ -416,7 +412,7 @@ function renderAxisLabels(labels, cell, scale, hover, selected, outSet, inSet, o
         if (i % step !== 0) return null;
         const y = GUTTER + i * cell + cell / 2;
         const fontWeight = (hover && hover.row === i) || selected === i ? 700 : 400;
-        const fill = getLabelColor(i, selected, outSet, inSet, palette);
+        const fill = getLabelColor(i, selected, fromSet, toSet, palette);
         return (
           <text
             key={"row-" + i}
@@ -441,7 +437,7 @@ function renderAxisLabels(labels, cell, scale, hover, selected, outSet, inSet, o
         const x = GUTTER + j * cell + cell / 2;
         const y = GUTTER - 4;
         const fontWeight = (hover && hover.col === j) || selected === j ? 700 : 400;
-        const fill = getLabelColor(j, selected, outSet, inSet, palette);
+        const fill = getLabelColor(j, selected, fromSet, toSet, palette);
         return (
           <text
             key={"col-" + j}
@@ -527,7 +523,7 @@ function renderHemispheres(split, n, cell, palette) {
 }
 
 
-// Draw red row and green column outline rectangles around the selected region.
+// Draw two-layer red row and green column outline rectangles around the selected region.
 function renderSelectionRects(selected, n, cell, palette) {
   if (selected === null || cell <= 0 || n <= 0) return null;
   const gridSize = n * cell;
@@ -539,7 +535,25 @@ function renderSelectionRects(selected, n, cell, palette) {
         width={gridSize}
         height={cell}
         fill="none"
-        stroke={palette.strokeOutgoing}
+        stroke={palette.hoverOutlineOuter}
+        strokeWidth={4}
+      />
+      <rect
+        x={GUTTER + selected * cell}
+        y={GUTTER}
+        width={cell}
+        height={gridSize}
+        fill="none"
+        stroke={palette.hoverOutlineOuter}
+        strokeWidth={4}
+      />
+      <rect
+        x={GUTTER}
+        y={GUTTER + selected * cell}
+        width={gridSize}
+        height={cell}
+        fill="none"
+        stroke={palette.strokeRow}
         strokeWidth={2}
       />
       <rect
@@ -548,7 +562,7 @@ function renderSelectionRects(selected, n, cell, palette) {
         width={cell}
         height={gridSize}
         fill="none"
-        stroke={palette.strokeIncoming}
+        stroke={palette.strokeColumn}
         strokeWidth={2}
       />
     </g>
@@ -699,8 +713,8 @@ function HoverTooltip({ hover, pointer, mode, labels, matrix, tractMin, tractMax
         boxShadow: shadow,
       }}
     >
-      <div>Row {labels[hover.row]}</div>
-      <div>Column {labels[hover.col]}</div>
+      <div>Row {labels[hover.row]} (receives)</div>
+      <div>Column {labels[hover.col]} (sends)</div>
       <div>{valueText}</div>
     </div>
   );
@@ -839,7 +853,7 @@ export default function ConnectivityMatrix({ connectivity }) {
 
   const hoverText = getHoverText(hover, mode, labels, matrix, tractMin, tractMax);
   const selectText = selected !== null
-    ? getSelectionText(labels[selected], selectionInfo.outgoing, selectionInfo.incoming)
+    ? getSelectionText(labels[selected], selectionInfo.receivesFrom, selectionInfo.sendsTo)
     : DEFAULT_SELECT_INFO;
 
   const btnInactiveStyle = {
@@ -889,7 +903,7 @@ export default function ConnectivityMatrix({ connectivity }) {
         </label>
       </div>
 
-      {/* Row 2: Tract length range sliders — kept in layout in weights mode to avoid jumps */}
+      {/* Row 2: Tract length range sliders, kept in layout in weights mode to avoid jumps */}
       <div style={{ ...STYLES.slidersGroup, visibility: mode === "tracts" ? "visible" : "hidden" }}>
         <div style={{ ...STYLES.sliderRow, color: palette.text }}>
           <span style={{ whiteSpace: "nowrap" }}>Min tract:</span>
@@ -957,7 +971,7 @@ export default function ConnectivityMatrix({ connectivity }) {
             />
             <svg width={size} height={size} style={STYLES.svg}>
               {renderHemispheres(hemisphereSplit, n, cell, palette)}
-              {renderAxisLabels(labels, cell, scale, hover, selected, selectionInfo.outSet, selectionInfo.inSet, toggleRegion, palette)}
+              {renderAxisLabels(labels, cell, scale, hover, selected, selectionInfo.fromSet, selectionInfo.toSet, toggleRegion, palette)}
               {renderSelectionRects(selected, n, cell, palette)}
               {renderHover(hover, n, cell, palette)}
               {renderLegend(gridSize, max, mode, size, palette, stops)}
